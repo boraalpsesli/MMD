@@ -151,7 +151,7 @@ class FlatGame:
                                  minlength=self.num_nodes)
         return reach, value
 
-    def q_values(self, policy, reach=None, value=None):
+    def q_values(self, policy, reach=None, value=None, return_weights=False):
         """q^pi(h_i, a) for every slot, from the acting player's perspective.
 
         q(h_i, a) = E[return_i | reach h_i, play a] : the histories inside h_i
@@ -165,8 +165,10 @@ class FlatGame:
         w = reach[opp, self.d_parent] * reach[CHANCE, self.d_parent]
         num = np.bincount(self.d_slot, w * value[self.d_child], minlength=self.num_slots)
         den = np.bincount(self.d_slot, w, minlength=self.num_slots)
-        q = np.divide(num, den, out=np.zeros_like(num), where=den > 0)
-        return q * self.slot_sign
+        q = np.divide(num, den, out=np.zeros_like(num), where=den > 0) * self.slot_sign
+        if return_weights:   # den = opponent-and-chance reach of the infoset
+            return q, den
+        return q
 
     def own_reach(self, policy, reach=None):
         """Probability that each slot's player plays to reach its infoset."""
