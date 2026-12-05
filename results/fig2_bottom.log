@@ -1,0 +1,16 @@
+Kuhn Poker
+  MMD (Annealing Temperature)                   final expl 3.937e-04  (6s)
+  MMD (Moving Magnet)                           final expl 2.082e-15  (7s)
+  CFR                                           final expl 1.731e-05  (3s)
+  CFR+                                          final expl 2.142e-06  (3s)
+2x2 Abrupt Dark Hex
+  MMD (Annealing Temperature)                   final expl 8.148e-04  (11s)
+  MMD (Moving Magnet)                           final expl 5.163e-15  (14s)
+  CFR                                           final expl 1.283e-04  (25s)
+  CFR+                                          final expl 1.824e-05  (23s)
+4-Sided Liar's Dice
+  MMD (Annealing Temperature)                   final expl 2.956e-04  (53s)
+  MMD (Moving Magnet)                           final expl 2.519e-15  (79s)
+  CFR                                           final expl 1.824e-05  (326s)
+  CFR+                                          final expl 5.914e-07  (456s)
+Leduc Poker
