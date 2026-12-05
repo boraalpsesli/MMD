@@ -4,7 +4,11 @@
   alpha_t = c_alpha/sqrt(t), uniform magnet; constants from Appendix H.3.
 * MMD (moving magnet): alpha = 1, eta = 0.1, magnet update
   rho_{t+1} ∝ rho_t^(1-0.05) pi_{t+1}^0.05  (Appendix H.5).
-* CFR and CFR+ (OpenSpiel C++ solvers, average policy) as baselines.
+* CFR (simultaneous updates; our vectorised implementation, checked against
+  OpenSpiel's Python CFR). This matches the paper's CFR curve.
+* CFR (alternating) and CFR+: OpenSpiel C++ solvers. Alternating-update CFR
+  is ~10-20x stronger than the paper's CFR curve; kept as an extra reference.
+All CFR variants report exploitability of the *average* policy.
 
 Usage:  python -m experiments.fig2_bottom [--iters 100000]
 """
@@ -13,10 +17,11 @@ import argparse
 
 import pyspiel
 
+from baselines.cfr import CFR
 from mmd.mmd import MMD, inv_sqrt
 from mmd.tree import FlatGame
 
-from .common import GAMES, eval_points, run, save
+from .common import GAMES, eval_points, load, run, save
 
 # Appendix H.3, unweighted MMD:  (c_eta, c_alpha)
 ANNEALING = {
@@ -45,10 +50,12 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--iters", type=int, default=100_000)
     ap.add_argument("--games", nargs="*", default=list(GAMES))
+    ap.add_argument("--algos", nargs="*", default=None,
+                    help="only rerun these algorithms, keeping the rest of results/fig2_bottom.json")
     args = ap.parse_args()
 
     points = eval_points(args.iters, 60, log=True)
-    out = {}
+    out = load("fig2_bottom.json") if args.algos else {}
     for name in args.games:
         print(name, flush=True)
         fg = FlatGame(GAMES[name])
@@ -56,10 +63,14 @@ def main():
         algos = {
             "MMD (Annealing Temperature)": MMD(fg, eta=inv_sqrt(c_eta), alpha=inv_sqrt(c_alpha)),
             "MMD (Moving Magnet)": MMD(fg, eta=0.1, alpha=1.0, magnet_lr=0.05),
-            "CFR": OpenSpielCFR(fg.game, plus=False),
+            "CFR": CFR(fg),
+            "CFR (alternating)": OpenSpielCFR(fg.game, plus=False),
             "CFR+": OpenSpielCFR(fg.game, plus=True),
         }
-        out[name] = {label: run(a, args.iters, points, label) for label, a in algos.items()}
+        out.setdefault(name, {})
+        for label, algo in algos.items():
+            if args.algos is None or label in args.algos:
+                out[name][label] = run(algo, args.iters, points, label)
         save("fig2_bottom.json", out)
 
 

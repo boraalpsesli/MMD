@@ -14,3 +14,11 @@ Kuhn Poker
   CFR                                           final expl 1.824e-05  (326s)
   CFR+                                          final expl 5.914e-07  (456s)
 Leduc Poker
+  MMD (Annealing Temperature)                   final expl 5.193e-03  (63s)
+/home/user/mmd-reproduction/mmd/mmd.py:76: RuntimeWarning: divide by zero encountered in log
+  (1 - lr) * np.log(self.magnet) + lr * np.log(self.policy))
+/home/user/mmd-reproduction/mmd/mmd.py:69: RuntimeWarning: divide by zero encountered in log
+  logits = (np.log(self.policy) + alpha * eta * np.log(self.magnet) + eta * q) \
+  MMD (Moving Magnet)                           final expl 7.357e-03  (95s)
+  CFR                                           final expl 4.022e-04  (888s)
+  CFR+                                          final expl 4.045e-07  (950s)

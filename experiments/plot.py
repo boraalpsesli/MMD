@@ -11,7 +11,7 @@ from .common import GAMES, load
 FIG = os.path.join(os.path.dirname(__file__), "..", "figures")
 ALPHA_COLORS = {"0.5": "#1b9e77", "0.2": "#d95f02", "0.1": "#7570b3", "0.05": "#e7298a"}
 NASH_COLORS = {"MMD (Annealing Temperature)": "#1f77b4", "MMD (Moving Magnet)": "#2ca02c",
-               "CFR": "#7f7f7f", "CFR+": "#000000"}
+               "CFR": "#d62728", "CFR (alternating)": "#bbbbbb", "CFR+": "#000000"}
 
 
 def panel_row(data, colors, label_fmt, logx, fname, title):
