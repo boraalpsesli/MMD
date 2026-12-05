@@ -115,6 +115,13 @@ class FlatGame:
         sizes = np.array([len(a) for a in self.infoset_actions])
         return 1.0 / sizes[self.slot_infoset]
 
+    def segment_log_softmax(self, logits):
+        """log of segment_softmax, computed without ever taking log(0)."""
+        mx = np.maximum.reduceat(logits, self.infoset_offset_arr)
+        shifted = logits - mx[self.slot_infoset]
+        lse = np.log(np.add.reduceat(np.exp(shifted), self.infoset_offset_arr))
+        return shifted - lse[self.slot_infoset]
+
     def segment_softmax(self, logits):
         """Softmax of ``logits`` independently within each infoset's slots."""
         mx = np.maximum.reduceat(logits, self.infoset_offset_arr)

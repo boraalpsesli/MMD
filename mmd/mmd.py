@@ -5,7 +5,9 @@ At every information state h_i of both players, simultaneously:
     pi_{t+1}(h_i)  ∝  [ pi_t(h_i) * rho(h_i)^(alpha*eta) * exp(eta * q_t(h_i)) ]^(1 / (1 + alpha*eta))
 
 (paper eq. 12 applied per information state, Sections E, G.4, H.3, H.5).
-Done in log space:
+Done in log space. The policy and magnet are *stored* as log-probabilities:
+storing probabilities and taking np.log each step underflows to log(0) = -inf
+in Leduc (an action whose probability reaches 0.0 can then never recover).
 
     logit = ( log pi_t + alpha*eta * log rho + eta * q_t ) / (1 + alpha*eta)
     pi_{t+1} = softmax(logit) within each information state.
@@ -49,9 +51,9 @@ class MMD:
         self.g = game if isinstance(game, FlatGame) else FlatGame(game)
         self.eta = eta if callable(eta) else constant(eta)
         self.alpha = alpha if callable(alpha) else constant(alpha)
-        self.policy = self.g.uniform_policy()
-        self.magnet = (self.g.uniform_policy() if isinstance(magnet, str)
-                       else np.asarray(magnet, float).copy())
+        self.log_policy = np.log(self.g.uniform_policy())
+        self.log_magnet = np.log(self.g.uniform_policy() if isinstance(magnet, str)
+                                 else np.asarray(magnet, float))
         self.magnet_lr = magnet_lr
         self.weighted = weighted
         self.q_fn = q_fn or self.g.q_values
@@ -66,15 +68,23 @@ class MMD:
         if self.weighted:
             eta = eta * self.g.own_reach(self.policy, reach)   # per-slot stepsize
 
-        logits = (np.log(self.policy) + alpha * eta * np.log(self.magnet) + eta * q) \
+        logits = (self.log_policy + alpha * eta * self.log_magnet + eta * q) \
             / (1.0 + alpha * eta)
-        self.policy = self.g.segment_softmax(logits)
+        self.log_policy = self.g.segment_log_softmax(logits)
 
         if self.magnet_lr is not None:
             lr = self.magnet_lr
-            self.magnet = self.g.segment_softmax(
-                (1 - lr) * np.log(self.magnet) + lr * np.log(self.policy))
+            self.log_magnet = self.g.segment_log_softmax(
+                (1 - lr) * self.log_magnet + lr * self.log_policy)
         return self.policy
+
+    @property
+    def policy(self):
+        return np.exp(self.log_policy)
+
+    @property
+    def magnet(self):
+        return np.exp(self.log_magnet)
 
     def exploitability(self):
         return self.g.exploitability(self.policy)
