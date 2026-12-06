@@ -39,6 +39,36 @@ def panel_row(data, colors, label_fmt, logx, fname, title):
     print("wrote", fname)
 
 
+W_COLORS = {"MMD (unweighted)": "#1f77b4", "MMD (weighted)": "#ff7f0e", "CFR": "#d62728"}
+LI_COLORS = {"MMD (Annealing) – current": "#1f77b4", "CFR – average": "#d62728",
+             "CFR – current": "#f4a6a6", "CFR+ – average": "#000000", "CFR+ – current": "#999999"}
+
+
+def moving_magnet_sweep():
+    import numpy as np
+    d = load("ext_moving_magnet_leduc_poker.json")
+    etas = sorted({float(k.split("|")[0]) for k in d})
+    lrs = sorted({float(k.split("|")[1]) for k in d})
+    fig, axes = plt.subplots(1, len(etas), figsize=(4 * len(etas), 3.6), sharey=True)
+    cmap = plt.get_cmap("viridis")
+    for ax, e in zip(np.atleast_1d(axes), etas):
+        for i, lr in enumerate(lrs):
+            key = f"{e:g}|{lr:g}"
+            if key in d:
+                xs, ys = d[key]
+                ax.plot(xs, ys, color=cmap(i / max(1, len(lrs) - 1)), lw=1.5,
+                        label=f"η̃ = {lr:g}" + (" (paper)" if (e, lr) == (0.1, 0.05) else ""))
+        ax.set_xscale("log"); ax.set_yscale("log"); ax.grid(alpha=0.3, which="both")
+        ax.set_title(f"η = {e:g}" + (" (paper)" if e == 0.1 else "")); ax.set_xlabel("Iterations")
+    np.atleast_1d(axes)[0].set_ylabel("Exploitability")
+    np.atleast_1d(axes)[0].legend(frameon=False, fontsize=8)
+    fig.suptitle("Moving-magnet MMD on Leduc Poker (α = 1): sweep of stepsize η and magnet speed η̃")
+    fig.tight_layout()
+    fig.savefig(os.path.join(FIG, "ext_moving_magnet.png"), dpi=150)
+    plt.close(fig)
+    print("wrote ext_moving_magnet.png")
+
+
 def main():
     try:
         panel_row(load("fig2_top.json"), ALPHA_COLORS, lambda k: f"α = {k}", False,
@@ -50,6 +80,17 @@ def main():
                   "fig2_bottom.png", "MMD as a Nash equilibrium solver vs CFR / CFR+")
     except FileNotFoundError:
         print("no fig2_bottom.json yet")
+    for name, colors, title, fname in [
+            ("fig14_weighted.json", W_COLORS, "Unweighted vs reach-weighted MMD vs CFR", "fig14_weighted.png"),
+            ("ext_last_iterate.json", LI_COLORS, "Current (last-iterate) vs average policy", "ext_last_iterate.png")]:
+        try:
+            panel_row(load(name), colors, lambda k: k, True, fname, title)
+        except FileNotFoundError:
+            print("no", name, "yet")
+    try:
+        moving_magnet_sweep()
+    except FileNotFoundError:
+        print("no moving-magnet sweep yet")
 
 
 if __name__ == "__main__":
