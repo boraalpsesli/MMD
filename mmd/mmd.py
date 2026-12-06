@@ -20,7 +20,11 @@ Variants
 * fixed:          constant eta, alpha, uniform magnet          (Fig. 2 top)
 * annealing:      eta_t = c_eta/sqrt(t), alpha_t = c_alpha/sqrt(t)  (Fig. 2 bottom, H.3)
 * moving magnet:  rho_{t+1} ∝ rho_t^(1-eta_tilde) pi_{t+1}^eta_tilde  (Fig. 2 bottom, H.5)
-* weighted:       eta at h_i multiplied by the player's own reach prob (H.3)
+* weighted:       eta at h_i multiplied by P(h_i), the probability of reaching h_i
+                  under the current joint policy, chance included (H.3). The paper
+                  says only "the probability of reaching that information state";
+                  we take the full reach because the paper motivates the variant by
+                  on-policy sampling, where h_i is visited with exactly that probability.
 """
 
 import numpy as np
@@ -45,7 +49,7 @@ class MMD:
         eta,alpha : floats or callables t -> value (t starts at 1)
         magnet    : "uniform" or a flat policy vector
         magnet_lr : eta_tilde for a moving magnet (None = fixed magnet)
-        weighted  : scale eta (and alpha*eta) by own reach probability
+        weighted  : scale eta (and alpha*eta) by the reach probability of h_i
         q_fn      : optional replacement Q-function (used by extensions)
         """
         self.g = game if isinstance(game, FlatGame) else FlatGame(game)
@@ -65,8 +69,9 @@ class MMD:
         reach, value = self.g.evaluate(self.policy)
         q = self.q_fn(self.policy, reach, value)
 
-        if self.weighted:
-            eta = eta * self.g.own_reach(self.policy, reach)   # per-slot stepsize
+        if self.weighted:   # per-slot stepsize: own reach x (opponent and chance) reach
+            _, others = self.g.q_values(self.policy, reach, value, return_weights=True)
+            eta = eta * self.g.own_reach(self.policy, reach) * others
 
         logits = (self.log_policy + alpha * eta * self.log_magnet + eta * q) \
             / (1.0 + alpha * eta)
