@@ -14,6 +14,7 @@ import numpy as np
 from .common import GAMES, load
 
 PAGE = os.path.join(os.path.dirname(__file__), "..", "index.html")
+RES = os.path.join(os.path.dirname(__file__), "..", "results")
 SHORT = {"Kuhn Poker": "Kuhn", "2x2 Abrupt Dark Hex": "Dark Hex",
          "4-Sided Liar's Dice": "Liar's Dice", "Leduc Poker": "Leduc"}
 
@@ -148,6 +149,38 @@ def tbl_moving_magnet():
     return table(["Leduc, α = 1"] + [f"η̃ = {lr:g}" for lr in lrs], rows)
 
 
+def tbl_sensitivity():
+    d = load("ext_sensitivity.json")
+    rows = []
+    for g, runs in d.items():
+        for label, (xs, ys) in runs.items():
+            hit = first_below(xs, ys)
+            rows.append([SHORT.get(g, g), label, fmt(ys[-1]), f"{hit:,}" if hit else "never"])
+    return table(["Game", "Moving magnet, α = 1, η = 0.1, η̃ = 0.05", "Exploitability at 1e5",
+                  "First iteration below 1e-6"], rows)
+
+
+def tbl_compute():
+    """Wall-clock seconds per experiment, summed from the '(Ns)' entries in results/*.log."""
+    logs = {"fig2_top.log": "Figure 1 (paper Fig. 2 top)",
+            "fig2_bottom.log": "Figure 2 (paper Fig. 2 bottom), first full run",
+            "fig2_bottom_mmd_rerun.log": "Figure 2: MMD re-run after the log-space fix",
+            "fig2_bottom_cfr_sim.log": "Figure 2: simultaneous CFR",
+            "fig14_weighted.log": "Figure 3 (paper Fig. 14), weighted MMD only",
+            "ext_moving_magnet.log": "Extension E2a (16 runs)"}
+    rows, total = [], 0.0
+    for f, name in logs.items():
+        try:
+            secs = sum(float(x) for x in re.findall(r"\((\d+)s\)", open(os.path.join(RES, f)).read()))
+        except FileNotFoundError:
+            continue
+        total += secs
+        rows.append([name, f"{secs / 60:.0f} min"])
+    rows.append(["Extensions E1 and E2b/c (timings not logged)", "≈ 25 min"])
+    rows.append(["<b>Total</b>", f"<b>≈ {(total / 60 + 25) / 60:.1f} CPU-hours</b>"])
+    return table(["Experiment", "Wall-clock (single core)"], rows)
+
+
 def scorecard():
     top = load("fig2_top.json"); bot = load("fig2_bottom.json"); w = load("fig14_weighted.json")
     def within(m, p): return p is not None and 1 / 1.5 <= m / p <= 1.5
@@ -184,7 +217,8 @@ def scorecard():
 
 
 TABLES = {"scorecard": scorecard, "fig2_top": tbl_top, "fig2_bottom": tbl_bottom,
-          "fig14": tbl_fig14, "last_iterate": tbl_last_iterate, "moving_magnet": tbl_moving_magnet}
+          "fig14": tbl_fig14, "last_iterate": tbl_last_iterate, "moving_magnet": tbl_moving_magnet,
+          "sensitivity": tbl_sensitivity, "compute": tbl_compute}
 
 
 def main():

@@ -1,0 +1,24 @@
+Kuhn Poker
+  MMD (Annealing) – current      final 3.94e-04
+  CFR – average                  final 6.76e-04
+  CFR – current                  final 2.67e-01
+  CFR+ – average                 final 3.20e-04
+  CFR+ – current                 final 9.46e-02
+2x2 Abrupt Dark Hex
+  MMD (Annealing) – current      final 8.15e-04
+  CFR – average                  final 2.65e-03
+  CFR – current                  final 9.17e-01
+  CFR+ – average                 final 8.92e-04
+  CFR+ – current                 final 2.75e-01
+4-Sided Liar's Dice
+  MMD (Annealing) – current      final 2.96e-04
+  CFR – average                  final 6.96e-04
+  CFR – current                  final 1.82e-01
+  CFR+ – average                 final 1.81e-04
+  CFR+ – current                 final 4.17e-02
+Leduc Poker
+  MMD (Annealing) – current      final 5.19e-03
+  CFR – average                  final 2.90e-03
+  CFR – current                  final 1.46e+00
+  CFR+ – average                 final 2.13e-04
+  CFR+ – current                 final 8.91e-02

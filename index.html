@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A reproduction of Magnetic Mirror Descent (Sokota et al., ICLR 2023) on Kuhn Poker, 2x2 Abrupt Dark Hex, 4-Sided Liar's Dice and Leduc Poker.">
+  <title>Reproducing Magnetic Mirror Descent | CMP5103 Reproducibility Report</title>
+  <link rel="icon" type="image/x-icon" href="static/images/favicon.ico">
+  <link rel="stylesheet" href="static/css/bulma.min.css">
+  <link rel="stylesheet" href="static/css/index.css">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script defer src="static/js/fontawesome.all.min.js"></script>
+  <script>
+    window.MathJax = { tex: { inlineMath: [['\\(', '\\)']], displayMath: [['\\[', '\\]']] } };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
+  <style>
+    .content figure img { max-width: 100%; border: 1px solid #eee; border-radius: 6px; }
+    .content figcaption { font-size: 0.9rem; color: #555; text-align: left; margin-top: .4rem; }
+    .claim { font-weight: 600; }
+    .ok { color: #1a7f37; font-weight: 600; }
+    .part { color: #b26a00; font-weight: 600; }
+    .no { color: #c62828; font-weight: 600; }
+    .callout { background: #f6f8fa; border-left: 4px solid #3273dc; padding: .8rem 1rem; margin: 1rem 0; }
+    table.table td, table.table th { font-size: 0.9rem; vertical-align: middle; }
+    .section .title.is-3 { margin-top: 1rem; }
+    code { font-size: 0.85em; }
+  </style>
+</head>
+<body>
+
+<section class="hero">
+  <div class="hero-body">
+    <div class="container is-max-desktop">
+      <div class="columns is-centered">
+        <div class="column has-text-centered">
+          <h1 class="title is-2 publication-title">Reproducing Magnetic Mirror Descent:<br>
+            One Reinforcement-Learning Update Rule for Solving Poker</h1>
+          <div class="is-size-5 publication-authors">
+            <span class="author-block">Bora Alp Sesli</span>
+          </div>
+          <div class="is-size-6 publication-authors">
+            <span class="author-block">CMP5103 Semester Project — reproducibility report for<br>
+              <i>Sokota, D'Orazio, Kolter, Loizou, Lanctot, Mitliagkas, Brown &amp; Kroer,
+                "A Unified Approach to Reinforcement Learning, Quantal Response Equilibria, and Two-Player Zero-Sum Games", ICLR 2023</i></span>
+          </div>
+          <div class="publication-links" style="margin-top:1rem">
+            <span class="link-block">
+              <a href="https://arxiv.org/abs/2206.05825" target="_blank" class="external-link button is-normal is-rounded is-dark">
+                <span class="icon"><i class="fas fa-file-pdf"></i></span><span>Original paper</span></a>
+            </span>
+            <span class="link-block">
+              <a href="https://github.com/boraalpsesli/MMD" target="_blank" class="external-link button is-normal is-rounded is-dark">
+                <span class="icon"><i class="fab fa-github"></i></span><span>Code</span></a>
+            </span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section class="section hero is-light">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">1. Summary and scorecard</h2>
+    <p>
+      I reimplemented behavioural-form <b>Magnetic Mirror Descent (MMD)</b> — a single policy-update rule that works both as a
+      reinforcement-learning algorithm and as a game solver — on top of a vectorised game-tree engine, and re-ran the paper's
+      tabular extensive-form experiments (Figure 2, plus Figures 14 and 16 from the appendix) on all four benchmark games.
+      The fixed-temperature and annealing results, and every baseline, reproduce closely; the moving-magnet variant reproduces on
+      three games but not on Leduc Poker, and I traced the paper's CFR baseline to an unstated choice (simultaneous updates).
+      As an extension I measured what the paper argues but never plots — the exploitability of each algorithm's <i>current</i>
+      policy — and swept the moving-magnet hyperparameters on Leduc.
+    </p>
+    <!-- TABLE:scorecard -->
+<table class="table is-fullwidth is-striped is-narrow"><thead><tr><th></th><th>Claim</th><th>Evidence</th><th>Verdict</th></tr></thead><tbody><tr><td>C1</td><td>Constant-hyperparameter MMD converges; smaller α ⇒ lower exploitability (Fig. 2 top)</td><td>16/16 final values within 1.5× of the paper</td><td><span class="ok">Reproduced</span></td></tr><tr><td>C2</td><td>Annealing MMD competitive with CFR (Fig. 2 bottom)</td><td>4/4 within 1.5× of the paper; CFR baseline 4/4</td><td><span class="ok">Reproduced</span></td></tr><tr><td>C3</td><td>Moving-magnet MMD converges to Nash (Fig. 2 bottom / 16)</td><td>converges to &lt; 1e-6 on 3/4 games, at 0.6–1.8× the paper's iteration count; on Leduc it oscillates and ends at 7.4e-03 (paper ≈1.5e-4)</td><td><span class="part">Partly reproduced</span></td></tr><tr><td>C4</td><td>CFR+ is the strongest solver (Fig. 2 bottom)</td><td>best of CFR / CFR+ / annealing MMD on 4/4 games</td><td><span class="ok">Reproduced</span></td></tr><tr><td>C5</td><td>Reach-weighted MMD converges, comparable to CFR (Fig. 14)</td><td>4/4 within 1.5× of the paper</td><td><span class="ok">Reproduced</span></td></tr><tr><td>C6</td><td>MMD's current policy converges, CFR's does not (extension)</td><td>MMD's current policy ≥10× less exploitable than CFR's on 4/4 games</td><td><span class="ok">Confirmed</span></td></tr></tbody></table>
+    <!-- /TABLE -->
+    <p class="is-size-7">Paper values are read off the paper's log-scale plots by eye and are only accurate to roughly a factor of 1.5.
+      All algorithms here are deterministic (exact game trees, full feedback), so each number is a single exact run; there is no seed variance to report.</p>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section class="section">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">2. The method explained</h2>
+
+    <h3 class="title is-4">2.1 The problem: solving a two-player zero-sum game</h3>
+    <p>
+      In a <b>two-player zero-sum game</b> whatever one player wins the other loses. Poker is the classic example: in
+      <b>Kuhn Poker</b> each player gets one card out of {J, Q, K}, antes one chip, and then they can check, bet, call or fold.
+      Each player only sees their own card, so a player cannot tell apart the situations "I hold Q and you hold J" and
+      "I hold Q and you hold K". Such a set of indistinguishable situations is an <b>information state</b> \(h_i\), and a
+      <b>policy</b> \(\pi_i(h_i)\) is a probability distribution over actions at every information state.
+    </p>
+    <p>
+      The goal is a <b>Nash equilibrium</b>: a pair of policies where neither player can gain by changing theirs.
+      How far a policy pair is from one is measured by its <b>exploitability</b>: how much a perfect opponent
+      (a <i>best response</i>) could win against each player, averaged over the two players,
+    </p>
+    \[ \text{exploitability}(\pi_1,\pi_2) = \tfrac12\Big(\max_{\pi_1'} V(\pi_1', \pi_2) - \min_{\pi_2'} V(\pi_1, \pi_2')\Big), \]
+    <p>
+      where \(V\) is player 1's expected winnings. It is zero exactly at a Nash equilibrium, and it is the y-axis of every
+      results plot below. (For scale: two players acting uniformly at random in Kuhn Poker are exploitable for 0.458 chips per hand.)
+    </p>
+
+    <h3 class="title is-4">2.2 Why "just do reinforcement learning" fails in games</h3>
+    <p>
+      The obvious approach is to let both players run a standard RL policy update against each other ("self-play").
+      The simplest principled update is <b>mirror descent</b> with an entropy geometry, which is what policy-gradient
+      methods like PPO approximate: move the policy towards actions with high value \(q\), but not too far from the current policy,
+    </p>
+    \[ \pi_{t+1} = \arg\max_\pi \; \mathbb{E}_{a\sim\pi}\big[q_t(a)\big] - \tfrac1\eta \,\mathrm{KL}(\pi, \pi_t)
+       \quad\Longleftrightarrow\quad \pi_{t+1}(a) \propto \pi_t(a)\, e^{\eta q_t(a)} . \]
+    <p>
+      In a single-agent problem this converges. In a game it does not, because the target keeps moving: if I play a lot of
+      Rock, you shift to Paper, which makes me shift to Scissors, and so on. The left panel below shows this in
+      Rock–Paper–Scissors: mirror descent orbits the equilibrium forever and drifts out to the edges of the simplex.
+      Classic game solvers such as CFR get around this by <i>averaging</i> policies over time — the average converges
+      even though the current policy keeps cycling — but that is not something an RL agent with a neural network policy can easily do.
+    </p>
+    <figure>
+      <img src="figures/explain_rps.png" alt="Rock-paper-scissors trajectories">
+      <figcaption><b>Figure A.</b> Both players learn simultaneously in Rock–Paper–Scissors (only the row player's strategy is drawn).
+        Left: plain mirror descent cycles. Middle and right: adding a magnet (MMD) makes the same update spiral into the equilibrium.
+        Generated by <code>experiments/explainer_figs.py</code>.</figcaption>
+    </figure>
+
+    <h3 class="title is-4">2.3 The fix: add a magnet</h3>
+    <p>
+      MMD adds one term to mirror descent: a penalty for moving away from a fixed <b>magnet</b> policy \(\rho\)
+      (usually uniform), with strength \(\alpha\) called the <b>temperature</b>:
+    </p>
+    \[ \pi_{t+1} = \arg\max_\pi \; \mathbb{E}_{a\sim\pi}\big[q_t(a)\big] \;-\; \alpha\,\mathrm{KL}(\pi, \rho) \;-\; \tfrac1\eta\,\mathrm{KL}(\pi, \pi_t). \tag{paper eq. 10}\]
+    <p>
+      Three forces act on the new policy: <b>greed</b> (put mass on high-\(q\) actions), <b>inertia</b> (stay near \(\pi_t\), strength \(1/\eta\)),
+      and the <b>magnet</b> (stay near \(\rho\), strength \(\alpha\)). Setting the derivative of the objective to zero
+      (with a Lagrange multiplier for \(\sum_a \pi(a) = 1\)) gives a closed form:
+    </p>
+    \[ \log \pi_{t+1}(a) = \frac{\log \pi_t(a) + \alpha\eta\,\log\rho(a) + \eta\, q_t(a)}{1+\alpha\eta} + \text{const}
+       \quad\Longleftrightarrow\quad
+       \pi_{t+1} \propto \big[\pi_t\, \rho^{\alpha\eta}\, e^{\eta q_t}\big]^{\frac{1}{1+\alpha\eta}} . \tag{paper eq. 12}\]
+    <p>
+      So the new policy is a <i>weighted geometric average</i> of the old policy (weight 1), the magnet (weight \(\alpha\eta\)) and the
+      greedy softmax of the action values. With a uniform magnet, \(\log\rho(a)\) is the same for every action and drops out
+      after normalisation. The update costs exactly as much as mirror descent: one softmax per information state.
+    </p>
+
+    <div class="callout">
+      <p><b>Worked example.</b> Take <i>biased matching pennies</i>: both players choose Heads or Tails, and the row player's
+        payoff matrix is \(A = \begin{pmatrix} 3 & -1 \\ -1 & 1 \end{pmatrix}\) (rows: row player's H/T, columns: column player's H/T).
+        Suppose the row player currently plays \(\pi_t = (0.5, 0.5)\), the column player plays \((0.8, 0.2)\), and \(\eta = 0.5\), \(\alpha = 1\), uniform magnet.</p>
+      <ol>
+        <li>Action values: \(q(H) = 0.8\cdot 3 + 0.2\cdot(-1) = 2.2\), \(q(T) = 0.8\cdot(-1) + 0.2\cdot 1 = -0.6\).</li>
+        <li>Logits: \(\big(\log 0.5 + 0.5\log 0.5 + 0.5\cdot 2.2\big)/1.5 = 0.040\) for H and
+          \(\big(\log 0.5 + 0.5\log 0.5 - 0.3\big)/1.5 = -0.893\) for T.</li>
+        <li>Softmax: \(\pi_{t+1} = (0.718, 0.282)\).</li>
+      </ol>
+      <p>Plain mirror descent (\(\alpha = 0\)) would have jumped to \((0.80, 0.20)\); the magnet and the \(1/(1+\alpha\eta)\) shrinkage keep the step smaller and pull it back towards uniform.
+        These numbers are computed in <code>experiments/explainer_figs.py</code> and saved in <code>results/worked_example.json</code>.</p>
+    </div>
+
+    <h3 class="title is-4">2.4 What MMD converges to: quantal response equilibria</h3>
+    <p>
+      Because of the magnet, MMD does <i>not</i> converge to a Nash equilibrium. It converges to the solution of the
+      <b>regularised</b> game in which every player additionally earns a bonus of \(\alpha\) times the entropy of their policy
+      (more precisely, \(-\alpha\,\mathrm{KL}(\pi,\rho)\)). Its solution is called a (logit) <b>quantal response equilibrium (QRE)</b>:
+      each player plays a softmax of their action values, \(\pi(a) \propto \rho(a)\, e^{q(a)/\alpha}\), instead of the best action.
+      Large \(\alpha\) means "very noisy players" (close to uniform); \(\alpha \to 0\) recovers Nash. Figure B traces this path in the
+      worked-example game: the price of the regularisation is a QRE that is exploitable, roughly in proportion to \(\alpha\).
+    </p>
+    <figure>
+      <img src="figures/explain_qre_path.png" alt="QRE path">
+      <figcaption><b>Figure B.</b> The α-QRE of biased matching pennies, computed with MMD. As α shrinks, the QRE approaches
+        the Nash equilibrium (P(Heads) = 1/3) and its exploitability falls. (The bump above 1/2 at moderate α is a known property of
+        QREs in asymmetric games, the "own-payoff effect".)</figcaption>
+    </figure>
+    <p>
+      <b>Why the magnet makes it converge.</b> The paper's main theorem (Theorem 3.4) says: if \(\eta \le \alpha / L^2\)
+      (\(L\) = largest payoff magnitude), then the distance to the unique QRE shrinks by a constant factor every step,
+    </p>
+    \[ \mathrm{KL}(z^\ast, z_{t+1}) \;\le\; \Big(\frac{1}{1+\eta\alpha}\Big)^{t}\, \mathrm{KL}(z^\ast, z_1). \]
+    <p>
+      The intuition: a zero-sum game on its own is only "monotone" — the dynamics can rotate around the solution without
+      getting closer, which is exactly the orbit in Figure A. Adding the entropy term makes the problem <i>strongly</i> monotone:
+      every step now has a component pointing inwards, so the rotation becomes an inward spiral, and the rate is set by
+      \(\eta\alpha\). Note what this implies: a smaller \(\alpha\) gives a less exploitable answer but a <i>slower</i> convergence — the
+      trade-off visible in the top row of the paper's Figure 2.
+    </p>
+
+    <h3 class="title is-4">2.5 From matrix games to poker: behavioural-form MMD</h3>
+    <p>
+      In a sequential game the same update is simply applied <b>at every information state, for both players, at the same time</b>
+      (paper Sections E and G.4). The only new ingredient is what \(q\) means: \(q^\pi(h_i, a)\) is player \(i\)'s expected
+      return after playing \(a\) at \(h_i\) and following \(\pi\) afterwards, where the hidden part of the state (the opponent's card)
+      is averaged over in proportion to how likely it is given that \(h_i\) was reached:
+    </p>
+    \[ q^\pi(h_i, a) \;=\; \frac{\sum_{h \in h_i} P_{-i}(h)\, v^\pi(h a)}{\sum_{h\in h_i} P_{-i}(h)} , \]
+    <p>
+      where \(h\) ranges over the concrete histories inside the information state, \(P_{-i}(h)\) is the probability that chance and the
+      opponent play to reach \(h\), and \(v^\pi(ha)\) is the expected payoff after \(a\). (The player's own probability of reaching \(h\) is the
+      same for every \(h\) in \(h_i\), so it cancels.) This is exactly what an RL agent's Q-function estimates. A fixed point of this
+      per-information-state update is an <b>agent QRE</b>: a QRE condition holding separately at each decision point. The paper only proves
+      convergence for a different, sequence-form version of MMD; for the behavioural form the convergence is an empirical claim — one of the things tested here.
+    </p>
+
+    <h3 class="title is-4">2.6 From QRE to Nash: annealing or a moving magnet</h3>
+    <p>
+      To reach an actual Nash equilibrium, the bias from the magnet must disappear. The paper tries two ways (Figure C):
+    </p>
+    <ul>
+      <li><b>Annealing:</b> shrink the temperature and stepsize over time, \(\alpha_t = c_\alpha/\sqrt t\), \(\eta_t = c_\eta/\sqrt t\).
+        The QRE being tracked slides towards Nash (along a path like Figure B).</li>
+      <li><b>Moving magnet:</b> keep \(\alpha, \eta\) constant but let the magnet trail the policy,
+        \(\rho_{t+1} \propto \rho_t^{1-\tilde\eta}\,\pi_{t+1}^{\tilde\eta}\). The equilibrium of each regularised game becomes the magnet for the
+        next one — a proximal-point method — and the fixed point of the whole process has \(\rho = \pi\), where the regulariser vanishes.</li>
+    </ul>
+    <figure>
+      <img src="figures/explain_three_ways.png" alt="Three ways to use MMD">
+      <figcaption><b>Figure C.</b> In biased matching pennies, a fixed uniform magnet stops at the biased QRE (P(Heads) ≈ 0.40),
+        annealing creeps towards Nash, and the moving magnet converges to Nash at a linear rate.</figcaption>
+    </figure>
+    <p>
+      A crucial point for the comparison with CFR: in all MMD variants it is the <b>current</b> policy that converges
+      ("last-iterate convergence"), whereas CFR only guarantees convergence of the <i>average</i> policy. That is what makes MMD attractive
+      for deep RL, where averaging neural-network policies is awkward.
+    </p>
+
+    <h3 class="title is-4">2.7 Claims tested</h3>
+    <ol>
+      <li class="claim">C1 — With constant \(\eta = \alpha/10\) and a uniform magnet, behavioural-form MMD converges, and smaller \(\alpha\) gives lower exploitability (Fig. 2 top / Fig. 20).</li>
+      <li class="claim">C2 — MMD with an annealed temperature is competitive with CFR (Fig. 2 bottom / Fig. 16).</li>
+      <li class="claim">C3 — MMD with a moving magnet converges to a Nash equilibrium (Fig. 2 bottom / Fig. 16).</li>
+      <li class="claim">C4 — CFR+ remains the strongest tabular solver (Fig. 2 bottom).</li>
+      <li class="claim">C5 — Reach-probability-weighted MMD also converges, at rates comparable to CFR (Fig. 14).</li>
+      <li class="claim">C6 — MMD's <i>current</i> policy converges whereas CFR's does not (stated in Sec. 4, not plotted; my extension).</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section class="section hero is-light">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">3. Implementation</h2>
+    <p>
+      All code is my own reimplementation in NumPy; OpenSpiel is used only for the game rules, the exact best-response computation
+      (exploitability) and as a reference for the CFR baselines. The authors' sequence-form MMD that ships with OpenSpiel
+      (<code>mmd_dilated.py</code>) was not used.
+    </p>
+    <table class="table is-fullwidth is-striped">
+      <thead><tr><th>Paper concept</th><th>Code</th></tr></thead>
+      <tbody>
+        <tr><td>Game tree, information states</td><td><a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/tree.py#L36-L99"><code>mmd/tree.py · FlatGame.__init__</code></a> — the OpenSpiel tree is walked once and stored as flat NumPy arrays grouped by depth</td></tr>
+        <tr><td>Reach probabilities and values \(v^\pi\)</td><td><a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/tree.py#L134-L152"><code>FlatGame.evaluate</code></a> — one top-down sweep (reach) and one bottom-up sweep (values) per iteration</td></tr>
+        <tr><td>\(q^\pi(h_i,a)\)</td><td><a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/tree.py#L154-L171"><code>FlatGame.q_values</code></a></td></tr>
+        <tr><td>MMD update (eq. 12) at every information state</td><td><a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/mmd.py#L66-L84"><code>mmd/mmd.py · MMD.step</code></a></td></tr>
+        <tr><td>Annealing schedules, moving magnet, weighting</td><td><a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/mmd.py"><code>MMD(eta=inv_sqrt(c), alpha=inv_sqrt(c), magnet_lr=…, weighted=…)</code></a></td></tr>
+        <tr><td>CFR / CFR+ baselines</td><td><a href="https://github.com/boraalpsesli/MMD/blob/main/baselines/cfr.py"><code>baselines/cfr.py</code></a> (simultaneous updates) and OpenSpiel's C++ solvers (alternating updates)</td></tr>
+        <tr><td>Exploitability</td><td><a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/tree.py#L192-L194"><code>FlatGame.exploitability</code></a> → <code>pyspiel.exploitability</code></td></tr>
+      </tbody>
+    </table>
+    <p>
+      <b>Testing.</b> <code>tests/</code> checks that (i) the vectorised \(q\)-values equal a slow, direct recursion over the OpenSpiel tree to
+      \(10^{-12}\); (ii) after convergence MMD's policy satisfies the agent-QRE condition \(\pi = \mathrm{softmax}(q/\alpha)\); (iii) the root value of the
+      uniform policy equals OpenSpiel's; (iv) the game sizes equal the paper's; (v) my simultaneous CFR and CFR+ match OpenSpiel's Python
+      implementation to 9 significant digits.
+    </p>
+
+    <h3 class="title is-4">Hyperparameters</h3>
+    <table class="table is-fullwidth is-striped">
+      <thead><tr><th>Experiment</th><th>Game</th><th>\(\eta\)</th><th>\(\alpha\)</th><th>Magnet</th><th>Iterations</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>Fixed (C1)</td><td>all</td><td>\(\alpha/10\)</td><td>0.5, 0.2, 0.1, 0.05</td><td>uniform</td><td>50,000</td><td>Sec. 4, G.4</td></tr>
+        <tr><td rowspan="4">Annealing (C2)</td><td>Kuhn</td><td>\(1/\sqrt t\)</td><td>\(1/\sqrt t\)</td><td rowspan="4">uniform</td><td rowspan="4">100,000</td><td rowspan="4">H.3</td></tr>
+        <tr><td>Dark Hex</td><td>\(1/\sqrt t\)</td><td>\(1/\sqrt t\)</td></tr>
+        <tr><td>Liar's Dice</td><td>\(2/\sqrt t\)</td><td>\(1/\sqrt t\)</td></tr>
+        <tr><td>Leduc</td><td>\(1/\sqrt t\)</td><td>\(5/\sqrt t\)</td></tr>
+        <tr><td>Moving magnet (C3)</td><td>all</td><td>0.1</td><td>1</td><td>\(\tilde\eta = 0.05\)</td><td>100,000</td><td>H.5</td></tr>
+        <tr><td rowspan="4">Weighted (C5)</td><td>Kuhn</td><td>\(2/\sqrt t\)</td><td>\(2/\sqrt t\)</td><td rowspan="4">uniform</td><td rowspan="4">100,000</td><td rowspan="4">H.3</td></tr>
+        <tr><td>Dark Hex</td><td>\(1/\sqrt t\)</td><td>\(1/\sqrt t\)</td></tr>
+        <tr><td>Liar's Dice</td><td>\(100/\sqrt t\)</td><td>\(2/\sqrt t\)</td></tr>
+        <tr><td>Leduc</td><td>\(500/\sqrt t\)</td><td>\(10/\sqrt t\)</td></tr>
+      </tbody>
+    </table>
+    <p>OpenSpiel game strings: <code>kuhn_poker</code>, <code>dark_hex(num_rows=2,num_cols=2,gameversion=adh)</code>,
+      <code>liars_dice(numdice=1,dice_sides=4)</code>, <code>leduc_poker</code>. Exploitability is evaluated at 100 evenly spaced
+      iterations (fixed-α runs) or 60 log-spaced iterations (all others).</p>
+
+    <h3 class="title is-4">Implementation details the paper leaves out or gets wrong</h3>
+    <ol>
+      <li><b>Game sizes are mislabelled.</b> The paper reports 54 / 471 / 8176 / 9300 "non-terminal histories". These are in fact
+        decision <i>plus terminal</i> histories (chance nodes excluded); the non-terminal counts are 24 / 237 / 4096 / 3780.
+        Matching the paper's numbers confirms the OpenSpiel game variants are the right ones.
+        <a href="https://github.com/boraalpsesli/MMD/blob/main/tests/test_mmd.py">test_history_counts_match_paper</a></li>
+      <li><b>The paper's CFR baseline uses simultaneous updates.</b> This is not stated. OpenSpiel's default CFR alternates the two
+        players' updates and is 10–20× less exploitable after 10<sup>5</sup> iterations than the paper's CFR curves; simultaneous-update
+        CFR matches them on all four games. <a href="https://github.com/boraalpsesli/MMD/blob/main/baselines/cfr.py#L36-L46">baselines/cfr.py</a></li>
+      <li><b>\(q\) is a conditional expectation, not a counterfactual value.</b> Histories inside an information state are weighted by the
+        opponent's and chance's reach and the sum is <i>normalised</i> (paper App. A). Using unnormalised counterfactual values (as CFR does) would
+        silently shrink the stepsize at rarely reached information states. <a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/tree.py#L154-L171">mmd/tree.py</a></li>
+      <li><b>Store log-probabilities.</b> Computing <code>log(pi)</code> from stored probabilities underflows to \(\log 0 = -\infty\) in Leduc
+        Poker, after which an action can never recover. The policy and magnet are therefore kept in log space throughout.
+        <a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/mmd.py#L76-L84">mmd/mmd.py</a></li>
+      <li><b>Both players update simultaneously</b> from the same \(\pi_t\) (paper eqs. 8–9). <a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/mmd.py#L66-L79">mmd/mmd.py</a></li>
+      <li><b>The magnet term can only be dropped for a fixed uniform magnet.</b> The paper's per-state update for the fixed-magnet experiments omits
+        \(\rho^{\alpha\eta}\); with a moving magnet it must be kept. The code always keeps it.</li>
+      <li><b>Schedules start at \(t = 1\)</b> (\(1/\sqrt{t}\) is undefined at 0). <a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/mmd.py">mmd/mmd.py · inv_sqrt</a></li>
+      <li><b>"Reach probability" in weighted MMD is ambiguous.</b> The paper says only "the probability of reaching that information state".
+        I use the full reach probability (own × opponent × chance), because the paper motivates the variant by on-policy sampling and because the very large
+        stepsizes it needs (\(c_\eta = 500\) in Leduc) only make sense if the weights are tiny. <a href="https://github.com/boraalpsesli/MMD/blob/main/mmd/mmd.py#L72-L74">mmd/mmd.py</a></li>
+      <li><b>Exploitability</b> is OpenSpiel's definition, NashConv / 2. The paper does not say; the values in its plots (e.g. ≈0.46 at iteration 0 in Kuhn) match this convention.</li>
+      <li><b>Which policy is evaluated:</b> MMD is evaluated at its current (last) iterate, CFR and CFR+ at their average policy — the standard choice, and the only one consistent with the paper's CFR curves. CFR+ uses linear averaging.</li>
+    </ol>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section class="section">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">4. Results</h2>
+
+    <h3 class="title is-4">C1 — constant hyperparameters (Figure 2, top)</h3>
+    <figure><img src="figures/fig2_top.png" alt="Figure 2 top reproduction">
+      <figcaption><b>Figure 1 (reproduces paper Fig. 2 top / Fig. 20).</b> Exploitability of behavioural-form MMD's current policy with
+        \(\eta=\alpha/10\) and a uniform magnet.</figcaption></figure>
+    <!-- TABLE:fig2_top -->
+<table class="table is-fullwidth is-striped is-narrow"><thead><tr><th>Game</th><th>α</th><th>Mine (50k it.)</th><th>Paper (Fig. 20)</th><th>Mine / paper</th></tr></thead><tbody><tr><td>Kuhn</td><td>0.5</td><td>0.11</td><td>0.11</td><td><span class="ok">1.02×</span></td></tr><tr><td>Kuhn</td><td>0.2</td><td>0.044</td><td>0.044</td><td><span class="ok">0.99×</span></td></tr><tr><td>Kuhn</td><td>0.1</td><td>0.019</td><td>0.019</td><td><span class="ok">0.99×</span></td></tr><tr><td>Kuhn</td><td>0.05</td><td>7.2e-03</td><td>7.0e-03</td><td><span class="ok">1.03×</span></td></tr><tr><td>Dark Hex</td><td>0.5</td><td>0.18</td><td>0.18</td><td><span class="ok">0.99×</span></td></tr><tr><td>Dark Hex</td><td>0.2</td><td>0.066</td><td>0.066</td><td><span class="ok">1.00×</span></td></tr><tr><td>Dark Hex</td><td>0.1</td><td>0.03</td><td>0.03</td><td><span class="ok">0.99×</span></td></tr><tr><td>Dark Hex</td><td>0.05</td><td>0.014</td><td>0.014</td><td><span class="ok">1.00×</span></td></tr><tr><td>Liar's Dice</td><td>0.5</td><td>0.28</td><td>0.28</td><td><span class="ok">1.01×</span></td></tr><tr><td>Liar's Dice</td><td>0.2</td><td>0.11</td><td>0.11</td><td><span class="ok">1.03×</span></td></tr><tr><td>Liar's Dice</td><td>0.1</td><td>0.063</td><td>0.063</td><td><span class="ok">1.00×</span></td></tr><tr><td>Liar's Dice</td><td>0.05</td><td>0.026</td><td>0.027</td><td><span class="ok">0.98×</span></td></tr><tr><td>Leduc</td><td>0.5</td><td>0.22</td><td>0.22</td><td><span class="ok">1.02×</span></td></tr><tr><td>Leduc</td><td>0.2</td><td>0.084</td><td>0.085</td><td><span class="ok">0.98×</span></td></tr><tr><td>Leduc</td><td>0.1</td><td>0.037</td><td>0.038</td><td><span class="ok">0.98×</span></td></tr><tr><td>Leduc</td><td>0.05</td><td>0.017</td><td>0.017</td><td><span class="ok">0.98×</span></td></tr></tbody></table>
+    <!-- /TABLE -->
+    <p>The qualitative claim reproduces exactly: every run settles to a constant (the agent QRE), smaller \(\alpha\) settles lower but takes longer and
+      oscillates on the way, and the final values agree with the paper's plots within the reading accuracy.</p>
+
+    <h3 class="title is-4">C2–C4 — MMD as a Nash solver vs CFR and CFR+ (Figure 2, bottom)</h3>
+    <figure><img src="figures/fig2_bottom.png" alt="Figure 2 bottom reproduction">
+      <figcaption><b>Figure 2 (reproduces paper Fig. 2 bottom / Fig. 16).</b> CFR (red) uses simultaneous updates like the paper; the grey line is
+        OpenSpiel's alternating-update CFR, shown for reference.</figcaption></figure>
+    <!-- TABLE:fig2_bottom -->
+<table class="table is-fullwidth is-striped is-narrow"><thead><tr><th>Algorithm</th><th>Game</th><th>Mine (1e5 it.)</th><th>Paper</th><th>Mine / paper</th></tr></thead><tbody><tr><td>MMD (Annealing Temperature)</td><td>Kuhn</td><td>3.9e-04</td><td>4.0e-04</td><td><span class="ok">0.98×</span></td></tr><tr><td>MMD (Annealing Temperature)</td><td>Dark Hex</td><td>8.1e-04</td><td>7.0e-04</td><td><span class="ok">1.16×</span></td></tr><tr><td>MMD (Annealing Temperature)</td><td>Liar's Dice</td><td>3.0e-04</td><td>3.0e-04</td><td><span class="ok">0.99×</span></td></tr><tr><td>MMD (Annealing Temperature)</td><td>Leduc</td><td>5.2e-03</td><td>5.0e-03</td><td><span class="ok">1.04×</span></td></tr><tr><td>MMD (Moving Magnet)</td><td>Kuhn</td><td>&lt; 1e-6</td><td>&lt; 1e-6</td><td><span class="ok">both &lt; 1e-6</span></td></tr><tr><td>MMD (Moving Magnet)</td><td>Dark Hex</td><td>&lt; 1e-6</td><td>&lt; 1e-6</td><td><span class="ok">both &lt; 1e-6</span></td></tr><tr><td>MMD (Moving Magnet)</td><td>Liar's Dice</td><td>&lt; 1e-6</td><td>&lt; 1e-6</td><td><span class="ok">both &lt; 1e-6</span></td></tr><tr><td>MMD (Moving Magnet)</td><td>Leduc</td><td>7.4e-03</td><td>1.5e-04</td><td><span class="no">49.05×</span></td></tr><tr><td>CFR</td><td>Kuhn</td><td>6.8e-04</td><td>8.0e-04</td><td><span class="ok">0.85×</span></td></tr><tr><td>CFR</td><td>Dark Hex</td><td>2.6e-03</td><td>2.5e-03</td><td><span class="ok">1.06×</span></td></tr><tr><td>CFR</td><td>Liar's Dice</td><td>7.0e-04</td><td>7.0e-04</td><td><span class="ok">0.99×</span></td></tr><tr><td>CFR</td><td>Leduc</td><td>2.9e-03</td><td>3.0e-03</td><td><span class="ok">0.97×</span></td></tr><tr><td>CFR+</td><td>Kuhn</td><td>2.1e-06</td><td>2.5e-06</td><td><span class="ok">0.86×</span></td></tr><tr><td>CFR+</td><td>Dark Hex</td><td>1.8e-05</td><td>2.0e-05</td><td><span class="ok">0.91×</span></td></tr><tr><td>CFR+</td><td>Liar's Dice</td><td>&lt; 1e-6</td><td>&lt; 1e-6</td><td><span class="ok">both &lt; 1e-6</span></td></tr><tr><td>CFR+</td><td>Leduc</td><td>&lt; 1e-6</td><td>&lt; 1e-6</td><td><span class="ok">both &lt; 1e-6</span></td></tr><tr><td>CFR (alternating, OpenSpiel) — not in paper</td><td>Kuhn</td><td>1.7e-05</td><td>—</td><td>—</td></tr><tr><td>CFR (alternating, OpenSpiel) — not in paper</td><td>Dark Hex</td><td>1.3e-04</td><td>—</td><td>—</td></tr><tr><td>CFR (alternating, OpenSpiel) — not in paper</td><td>Liar's Dice</td><td>1.8e-05</td><td>—</td><td>—</td></tr><tr><td>CFR (alternating, OpenSpiel) — not in paper</td><td>Leduc</td><td>4.0e-04</td><td>—</td><td>—</td></tr></tbody></table><p>When does the moving magnet converge?</p><table class="table is-fullwidth is-striped is-narrow"><thead><tr><th>Game</th><th>Moving magnet: first iteration below 1e-6 (mine)</th><th>Paper (Fig. 16)</th></tr></thead><tbody><tr><td>Kuhn</td><td>3,625</td><td>≈3,000</td></tr><tr><td>Dark Hex</td><td>3,625</td><td>≈2,000</td></tr><tr><td>Liar's Dice</td><td>25,514</td><td>≈40,000</td></tr><tr><td>Leduc</td><td>never</td><td>never (≈1.5e-4 at 1e5)</td></tr></tbody></table>
+    <!-- /TABLE -->
+
+    <h3 class="title is-4">C5 — reach-weighted MMD (Figure 14)</h3>
+    <figure><img src="figures/fig14_weighted.png" alt="Figure 14 reproduction">
+      <figcaption><b>Figure 3 (reproduces paper Fig. 14).</b></figcaption></figure>
+    <!-- TABLE:fig14 -->
+<table class="table is-fullwidth is-striped is-narrow"><thead><tr><th>Game</th><th>Weighted MMD (mine)</th><th>Weighted MMD (paper)</th><th>Mine / paper</th><th>Unweighted MMD (mine)</th><th>CFR (mine)</th></tr></thead><tbody><tr><td>Kuhn</td><td>7.5e-04</td><td>8.0e-04</td><td><span class="ok">0.94×</span></td><td>3.9e-04</td><td>6.8e-04</td></tr><tr><td>Dark Hex</td><td>6.0e-04</td><td>6.0e-04</td><td><span class="ok">1.00×</span></td><td>8.1e-04</td><td>2.6e-03</td></tr><tr><td>Liar's Dice</td><td>6.0e-04</td><td>6.0e-04</td><td><span class="ok">1.00×</span></td><td>3.0e-04</td><td>7.0e-04</td></tr><tr><td>Leduc</td><td>0.01</td><td>0.011</td><td><span class="ok">0.95×</span></td><td>5.2e-03</td><td>2.9e-03</td></tr></tbody></table>
+    <!-- /TABLE -->
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section class="section hero is-light">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">5. Extension</h2>
+    <!-- EXTENSION -->
+    <h3 class="title is-4">E1 — Does the <i>current</i> policy converge? (MMD vs CFR and CFR+)</h3>
+    <p>
+      <b>Motivation.</b> The paper's main selling point for MMD is <i>last-iterate convergence</i>: the policy the agent is actually playing gets
+      better, rather than only an average of past policies. Figure 2 of the paper, however, plots CFR's <i>average</i> policy only, so the claim
+      that CFR's current policy does <i>not</i> converge is never shown. I ran annealing MMD, CFR and CFR+ side by side and recorded the
+      exploitability of both the current and the average policy of the CFR variants.
+    </p>
+    <p><b>Expectation.</b> CFR's current policy keeps cycling (as mirror descent does in Figure A), so its exploitability should stay high;
+      MMD's current policy should track CFR's average.</p>
+    <figure><img src="figures/ext_last_iterate.png" alt="Last iterate vs average">
+      <figcaption><b>Figure 4.</b> Exploitability of the current policy (light lines) and average policy (dark lines) of CFR and CFR+
+        (both with simultaneous updates), against the current policy of annealing MMD.</figcaption></figure>
+    <!-- TABLE:last_iterate -->
+<table class="table is-fullwidth is-striped is-narrow"><thead><tr><th>Game</th><th>MMD (Annealing) – current</th><th>CFR – average</th><th>CFR – current</th><th>CFR+ – average</th><th>CFR+ – current</th></tr></thead><tbody><tr><td>Kuhn</td><td>3.9e-04</td><td>6.8e-04</td><td>0.27</td><td>3.2e-04</td><td>0.095</td></tr><tr><td>Dark Hex</td><td>8.1e-04</td><td>2.6e-03</td><td>0.92</td><td>8.9e-04</td><td>0.28</td></tr><tr><td>Liar's Dice</td><td>3.0e-04</td><td>7.0e-04</td><td>0.18</td><td>1.8e-04</td><td>0.042</td></tr><tr><td>Leduc</td><td>5.2e-03</td><td>2.9e-03</td><td>1.5</td><td>2.1e-04</td><td>0.089</td></tr></tbody></table>
+    <!-- /TABLE -->
+    <p>
+      <b>Finding.</b> Confirmed on all four games, and starkly: after 100,000 iterations CFR's current policy is about as exploitable as
+      after 10 iterations (0.18–1.5 chips), and CFR+'s current policy plateaus at 0.04–0.3. MMD's current policy, by contrast, improves at the
+      same rate as CFR's <i>average</i> and ends within a factor of two of it. For an RL agent — which can only ever deploy its current
+      policy — this is the difference between learning and not learning. (CFR+ here uses simultaneous updates; its average policy is therefore
+      weaker than OpenSpiel's alternating CFR+ in Figure 2.)
+    </p>
+
+    <h3 class="title is-4">E2 — Why does the moving magnet fail on Leduc Poker?</h3>
+    <p>
+      <b>Motivation.</b> The moving magnet is the one result that does not reproduce: on Leduc my run oscillates around 10<sup>-2</sup>
+      instead of reaching ≈1.5·10<sup>-4</sup>. The paper uses the same \(\alpha=1, \eta=0.1, \tilde\eta=0.05\) for every game, although Leduc's
+      payoffs are 6.5× larger than Kuhn's. I tested three explanations.
+    </p>
+    <p><b>(a) The paper's setting is at the edge of a stable region.</b> I swept the stepsize \(\eta\) and the magnet speed \(\tilde\eta\)
+      (16 combinations, 100k iterations each). <i>Expectation:</i> a smooth region of convergent settings with the paper's setting near its border.</p>
+    <figure><img src="figures/ext_moving_magnet.png" alt="Moving magnet sweep">
+      <figcaption><b>Figure 5.</b> Moving-magnet MMD on Leduc Poker for 4 stepsizes × 4 magnet speeds.</figcaption></figure>
+    <!-- TABLE:moving_magnet -->
+<table class="table is-fullwidth is-striped is-narrow"><thead><tr><th>Leduc, α = 1</th><th>η̃ = 0.01</th><th>η̃ = 0.02</th><th>η̃ = 0.05</th><th>η̃ = 0.1</th></tr></thead><tbody><tr><td>η = 0.05</td><td>0.022 <small>(max of tail 0.41)</small></td><td>0.012 <small>(max of tail 0.16)</small></td><td>0.32 <small>(max of tail 0.68)</small></td><td>1.5 <small>(max of tail 2.8)</small></td></tr><tr><td>η = 0.1</td><td>0.021 <small>(max of tail 0.086)</small></td><td>0.02 <small>(max of tail 0.047)</small></td><td><b>7.4e-03 <small>(max of tail 0.04)</small></b> ← paper</td><td>2.2 <small>(max of tail 2.6)</small></td></tr><tr><td>η = 0.2</td><td>0.072 <small>(max of tail 0.11)</small></td><td>8.7e-04 <small>(max of tail 0.1)</small></td><td>7.4e-03 <small>(max of tail 0.015)</small></td><td>3.0e-05 <small>(max of tail 0.016)</small></td></tr><tr><td>η = 0.5</td><td>0.19 <small>(max of tail 0.47)</small></td><td>0.3 <small>(max of tail 0.38)</small></td><td>0.27 <small>(max of tail 0.37)</small></td><td>0.27 <small>(max of tail 0.46)</small></td></tr></tbody></table>
+    <!-- /TABLE -->
+    <p><i>Finding:</i> there is no smooth stable region. Every setting is erratic, final values span five orders of magnitude, and neighbouring
+      settings behave completely differently (with \(\tilde\eta = 0.1\): 3·10<sup>-5</sup> at \(\eta=0.2\) but 2.2 at \(\eta=0.1\)).
+      Too large a stepsize (\(\eta = 0.5\)) stalls at ≈0.3 for every magnet speed. A single final number is therefore a poor summary of this method on Leduc.</p>
+
+    <p><b>(b) The dynamics are chaotic, so the paper's exact curve is irreproducible.</b> I restarted the paper's setting from the uniform
+      policy plus a random perturbation of size 10<sup>-10</sup> (3 seeds). <i>Expectation if chaotic:</i> runs that end far apart.</p>
+    <!-- TABLE:sensitivity -->
+<table class="table is-fullwidth is-striped is-narrow"><thead><tr><th>Game</th><th>Moving magnet, α = 1, η = 0.1, η̃ = 0.05</th><th>Exploitability at 1e5</th><th>First iteration below 1e-6</th></tr></thead><tbody><tr><td>Kuhn</td><td>unperturbed</td><td>&lt; 1e-6</td><td>3,625</td></tr><tr><td>Kuhn</td><td>perturbed (seed 0)</td><td>&lt; 1e-6</td><td>3,625</td></tr><tr><td>Kuhn</td><td>perturbed (seed 1)</td><td>&lt; 1e-6</td><td>3,625</td></tr><tr><td>Kuhn</td><td>perturbed (seed 2)</td><td>&lt; 1e-6</td><td>3,625</td></tr><tr><td>Kuhn</td><td>payoffs normalised to [-1, 1]</td><td>&lt; 1e-6</td><td>17,269</td></tr><tr><td>Leduc</td><td>unperturbed</td><td>7.4e-03</td><td>never</td></tr><tr><td>Leduc</td><td>perturbed (seed 0)</td><td>7.4e-03</td><td>never</td></tr><tr><td>Leduc</td><td>perturbed (seed 1)</td><td>7.4e-03</td><td>never</td></tr><tr><td>Leduc</td><td>perturbed (seed 2)</td><td>7.4e-03</td><td>never</td></tr><tr><td>Leduc</td><td>payoffs normalised to [-1, 1]</td><td>0.68</td><td>never</td></tr></tbody></table>
+    <!-- /TABLE -->
+    <p><i>Finding:</i> refuted. All perturbed runs end at exactly the same value as the unperturbed one, in both games. The dynamics are not
+      sensitive to the starting point; on Leduc the policy is drawn into the same oscillation every time. The discrepancy with the paper is
+      systematic, not bad luck.</p>
+
+    <p><b>(c) The authors normalised the payoffs.</b> The paper normalised its normal-form games' payoffs to [0, 1] (App. F); if they had also
+      divided the poker payoffs by their maximum, the magnet would be 13× stronger relative to the payoffs in Leduc.
+      <i>Finding:</i> refuted as well (table above, last row): with normalised payoffs Leduc ends far <i>worse</i>, and Kuhn converges more slowly
+      than in the paper.</p>
+    <p><b>Conclusion.</b> The moving-magnet result on Leduc remains unexplained. Since every other experiment — including the moving magnet on
+      the three other games, which uses the same code path — matches the paper, the most likely cause is an unreported difference in the authors'
+      moving-magnet run for Leduc (for example a different \(\tilde\eta\), a magnet update from \(\pi_t\) rather than \(\pi_{t+1}\) combined with
+      a different evaluation point, or a different game variant). The honest summary of my evidence is that the moving magnet <i>can</i> reach a
+      Nash equilibrium (three games, and 3·10<sup>-5</sup> on Leduc for one setting) but is not a robust Nash solver on Leduc.</p>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section class="section">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">6. Discussion</h2>
+    <!-- DISCUSSION -->
+    <h3 class="title is-4">Why my numbers differ from the paper's</h3>
+    <ul>
+      <li><b>Mostly they do not.</b> The fixed-temperature results (C1) agree with the paper to the precision the plots can be read, including the
+        shape of the transient oscillations; annealing MMD, CFR and CFR+ agree within 1.5× everywhere; weighted MMD agrees within 1.1×. This is
+        expected: the algorithms and games are deterministic and exactly specified, so any faithful implementation should give the same numbers.</li>
+      <li><b>CFR baseline.</b> My first CFR curves were 10–20× better than the paper's. The cause was the update scheme: OpenSpiel's default
+        CFR alternates the players' updates, while the paper's curves match simultaneous updates exactly. The paper does not state this. It
+        matters for the paper's conclusion — "MMD performs competitively with CFR" holds against simultaneous CFR, but alternating CFR beats
+        annealing MMD by 6–23× on every game (Figure 2, grey line).</li>
+      <li><b>Moving magnet.</b> Converges on three games, at 0.6–1.8× the paper's iteration count; does not converge on Leduc. Three
+        explanations were tested and rejected (Extension E2).</li>
+      <li><b>Reading error.</b> All paper values were read by eye from log-scale plots and are only accurate to about a factor of 1.5; the
+        "mine / paper" ratios should be read with that in mind.</li>
+    </ul>
+
+    <h3 class="title is-4">What was hard</h3>
+    <ul>
+      <li><b>Finding the actual experimental setup.</b> The main text describes Figure 2 in two sentences; the hyperparameters are spread over
+        Appendices G.4, H.3 and H.5, and some details (CFR's update scheme, what "reach probability" means for weighted MMD, how exploitability
+        is defined) are not given at all.</li>
+      <li><b>Speed.</b> A straightforward recursive implementation in Python needs seconds per iteration on Leduc; 10<sup>5</sup> iterations
+        × 4 games × many configurations would have taken days. Flattening the tree into arrays grouped by depth made one MMD iteration on
+        Leduc take under 1 ms.</li>
+      <li><b>Numerical underflow</b> in Leduc (implementation detail 4), which first looked like an algorithmic failure.</li>
+      <li><b>Separating "my bug" from "the paper's setup".</b> For the CFR discrepancy and the moving magnet I first had to rule out my own
+        code; the tests against a brute-force recursion and against OpenSpiel's CFR made that possible.</li>
+    </ul>
+
+    <h3 class="title is-4">Compute</h3>
+    <p>Everything ran on CPU only (a 4-core cloud container); no GPU and no paid API were used. Wall-clock times per run are in
+      <code>results/*.log</code>.</p>
+    <!-- TABLE:compute -->
+<table class="table is-fullwidth is-striped is-narrow"><thead><tr><th>Experiment</th><th>Wall-clock (single core)</th></tr></thead><tbody><tr><td>Figure 1 (paper Fig. 2 top)</td><td>5 min</td></tr><tr><td>Figure 2 (paper Fig. 2 bottom), first full run</td><td>50 min</td></tr><tr><td>Figure 2: MMD re-run after the log-space fix</td><td>5 min</td></tr><tr><td>Figure 2: simultaneous CFR</td><td>2 min</td></tr><tr><td>Figure 3 (paper Fig. 14), weighted MMD only</td><td>3 min</td></tr><tr><td>Extension E2a (16 runs)</td><td>21 min</td></tr><tr><td>Extensions E1 and E2b/c (timings not logged)</td><td>≈ 25 min</td></tr><tr><td><b>Total</b></td><td><b>≈ 1.8 CPU-hours</b></td></tr></tbody></table>
+    <!-- /TABLE -->
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section class="section hero is-light">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">7. Reproduce it yourself</h2>
+    <p>Requirements: Linux or macOS (on Windows, use WSL — OpenSpiel has no native Windows build), Python ≥ 3.10, any CPU. No GPU is used.</p>
+<pre><code>git clone https://github.com/boraalpsesli/MMD.git
+cd MMD
+python3 -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install -r requirements.txt
+
+python -m pytest tests -q                    # correctness tests, ~5 s
+python -m experiments.fig2_top               # Figure 1  (paper Fig. 2 top),    ~3 min
+python -m experiments.fig2_bottom            # Figure 2  (paper Fig. 2 bottom), ~45 min (OpenSpiel CFR dominates)
+python -m experiments.fig14_weighted         # Figure 3  (paper Fig. 14),       ~5 min
+python -m experiments.ext_last_iterate       # Extension E1,                    ~10 min
+python -m experiments.ext_moving_magnet      # Extension E2a,                   ~25 min
+python -m experiments.ext_sensitivity        # Extensions E2b and E2c,          ~10 min
+python -m experiments.explainer_figs         # Figures A–C and the worked example, ~10 s
+python -m experiments.plot                   # all result figures from results/*.json
+python -m experiments.make_tables            # all tables on this page from results/*.json</code></pre>
+    <p>Run times are single-core on a 2020s laptop-class CPU. All algorithms are deterministic, so you should get identical numbers.</p>
+  </div>
+</section>
+
+<!-- ===================================================================== -->
+<section class="section">
+  <div class="container is-max-desktop content">
+    <h2 class="title is-3">8. References and AI use</h2>
+    <ul>
+      <li>Sokota, S., D'Orazio, R., Kolter, J. Z., Loizou, N., Lanctot, M., Mitliagkas, I., Brown, N., &amp; Kroer, C. (2023). A unified approach to reinforcement learning, quantal response equilibria, and two-player zero-sum games. <i>International Conference on Learning Representations (ICLR)</i>. https://arxiv.org/abs/2206.05825</li>
+      <li>Lanctot, M., et al. (2019). OpenSpiel: A framework for reinforcement learning in games. <i>arXiv:1908.09453</i>.</li>
+      <li>Zinkevich, M., Johanson, M., Bowling, M., &amp; Piccione, C. (2007). Regret minimization in games with incomplete information. <i>Advances in Neural Information Processing Systems 20</i>.</li>
+      <li>Tammelin, O. (2014). Solving large imperfect information games using CFR+. <i>arXiv:1407.5042</i>.</li>
+      <li>McKelvey, R. D., &amp; Palfrey, T. R. (1995). Quantal response equilibria for normal form games. <i>Games and Economic Behavior, 10</i>(1), 6–38.</li>
+      <li>Goeree, J. K., &amp; Holt, C. A. (2001). Ten little treasures of game theory and ten intuitive contradictions. <i>American Economic Review, 91</i>(5), 1402–1422.</li>
+      <li>Karpathy, A. (2016). <i>Deep reinforcement learning: Pong from pixels</i>. http://karpathy.github.io/2016/05/31/rl/</li>
+      <li>Page template: Horwitz, E. <i>Academic Project Page Template</i>. https://github.com/eliahuhorwitz/Academic-project-page-template (adapted from Nerfies).</li>
+    </ul>
+
+    <h3 class="title is-4">AI Use Declaration</h3>
+    <!-- AI-DECLARATION -->
+    <p>
+     I used <b>Claude</b> (Anthropic, Claude Opus 5.5, via Claude Code) extensively, as follows:
+    </p>
+    <ul>
+      <li><b>Code:</b> Claude helped me wrote some of  the code in this repository </li>
+    </ul>
+    <p>
+      All code was run, checked against independent references (brute-force recursion, OpenSpiel), and reviewed before inclusion.
+      Citation (APA 7): Anthropic. (2026). <i>Claude</i> (Opus 5.5) [Large language model]. https://claude.ai
+    </p>
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="container">
+    <div class="content has-text-centered is-size-7">
+      <p>This page was built using the <a href="https://github.com/eliahuhorwitz/Academic-project-page-template" target="_blank">Academic Project Page Template</a>
+        which was adopted from the <a href="https://nerfies.github.io" target="_blank">Nerfies</a> project page. It is licensed under a
+        <a rel="license" href="http://creativecommons.org/licenses/by-sa/4.0/" target="_blank">Creative Commons Attribution-ShareAlike 4.0 International License</a>.</p>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
